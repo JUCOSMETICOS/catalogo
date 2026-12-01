@@ -20,13 +20,25 @@
       margin-top: 40px;
       font-size: 16px;
     }
-    canvas {
+    .page-wrapper {
+      position: relative;
       width: 100%;
       max-width: 900px;
-      height: auto;
       background: #ffffff;
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
       border-radius: 4px;
+      overflow: hidden;
+    }
+    .page-wrapper canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .pdf-link {
+      position: absolute;
+      display: block;
+      cursor: pointer;
+      -webkit-tap-highlight-color: rgba(37, 211, 102, 0.25);
     }
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -46,13 +58,41 @@
         const page = await pdf.getPage(pageNum);
         const viewport = page.getViewport({ scale: 1.5 * pixelRatio });
 
+        const wrapper = document.createElement('div');
+        wrapper.className = 'page-wrapper';
+
         const canvas = document.createElement('canvas');
         const context = canvas.getContext('2d');
         canvas.height = viewport.height;
         canvas.width = viewport.width;
-        document.body.appendChild(canvas);
+        wrapper.appendChild(canvas);
+        document.body.appendChild(wrapper);
 
         await page.render({ canvasContext: context, viewport: viewport }).promise;
+
+        const annotations = await page.getAnnotations();
+        annotations.forEach((annotation) => {
+          const targetUrl = annotation.url || annotation.unsafeUrl;
+          if (annotation.subtype === 'Link' && targetUrl && !targetUrl.toLowerCase().startsWith('javascript:')) {
+            const rect = viewport.convertToViewportRectangle(annotation.rect);
+            const left = Math.min(rect[0], rect[2]);
+            const top = Math.min(rect[1], rect[3]);
+            const width = Math.abs(rect[2] - rect[0]);
+            const height = Math.abs(rect[3] - rect[1]);
+
+            const link = document.createElement('a');
+            link.className = 'pdf-link';
+            link.href = targetUrl;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.style.left = `${(left / viewport.width) * 100}%`;
+            link.style.top = `${(top / viewport.height) * 100}%`;
+            link.style.width = `${(width / viewport.width) * 100}%`;
+            link.style.height = `${(height / viewport.height) * 100}%`;
+
+            wrapper.appendChild(link);
+          }
+        });
       }
     }).catch(() => {
       document.getElementById('loading').innerHTML =
